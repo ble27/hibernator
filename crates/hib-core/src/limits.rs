@@ -45,3 +45,27 @@ pub const CALM_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Check interval when memory is Tight or worse. Provisional (P).
 pub const ACTIVE_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Apps using less than this much RAM are not chosen. Provisional (P).
+pub const MIN_APP_RAM_BYTES: u64 = 300 * BYTES_PER_MIB;
+
+/// Wait this long after marking one app before choosing another. Provisional (P).
+pub const ACTION_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Memory must stay Calm this long before marks start to clear. Provisional (P).
+pub const CALM_CLEAR_AFTER: Duration = Duration::from_secs(5 * 60);
+
+/// After Calm clearing starts, marks clear one at a time this far apart. Provisional (P).
+pub const CALM_CLEAR_STAGGER: Duration = Duration::from_secs(10);
+
+/// After a Calm clear, leave that app unmarked this long. Provisional (P).
+pub const CALM_CLEAR_QUIET: Duration = Duration::from_secs(10 * 60);
+
+/// K1 stays active this long after sound stops. Provisional (P).
+pub const K1_HOLD: Duration = Duration::from_secs(60);
+
+/// K4 stays active this long after microphone input stops. Provisional (P).
+pub const K4_HOLD: Duration = Duration::from_secs(2 * 60);
+
+/// Bundle ID treated as Safari: partial RAM, size limit skipped, considered last.
+pub const SAFARI_BUNDLE_ID: &str = "com.apple.Safari";
