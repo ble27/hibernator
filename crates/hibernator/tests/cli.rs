@@ -45,3 +45,27 @@ fn probe_apps_needs_macos() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_front_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "front"])
+        .output()
+        .expect("failed to run hibernator probe front");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_windows_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "windows"])
+        .output()
+        .expect("failed to run hibernator probe windows");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}

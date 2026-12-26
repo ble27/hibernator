@@ -72,3 +72,18 @@ pub const SAFARI_BUNDLE_ID: &str = "com.apple.Safari";
 
 /// Bundle ID for VS Code. Extension programs under `~/.vscode/extensions` count as the app.
 pub const VSCODE_BUNDLE_ID: &str = "com.microsoft.VSCode";
+
+/// Bundle ID for Google Chrome. Chrome web apps count as Chrome when in front or visible.
+pub const CHROME_BUNDLE_ID: &str = "com.google.Chrome";
+
+/// Prefix of a Chrome web app bundle ID, such as `com.google.Chrome.app.<id>`.
+pub const CHROME_WEB_APP_PREFIX: &str = "com.google.Chrome.app.";
+
+/// Bundle ID of the system Picture-in-Picture agent.
+pub const PIP_AGENT_BUNDLE_ID: &str = "com.apple.PIPAgent";
+
+/// A window is visible when more than this fraction of it is uncovered. Provisional (P).
+pub const VISIBLE_UNCOVERED_FRACTION: f64 = 0.05;
+
+/// Backup poll of the front app when an activation event is missed. Provisional (P).
+pub const FRONT_POLL_INTERVAL: Duration = Duration::from_secs(2);

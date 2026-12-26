@@ -7,6 +7,8 @@ pub fn run(reading: &str) -> ExitCode {
     match reading {
         "memory" => probe_memory(),
         "apps" => probe_apps(),
+        "front" => probe_front(),
+        "windows" => probe_windows(),
         other => {
             eprintln!("unknown reading: {other}");
             ExitCode::from(2)
@@ -89,6 +91,95 @@ fn process_json(process: &hib_macos::ProcessSample) -> serde_json::Value {
 
 #[cfg(not(target_os = "macos"))]
 fn probe_apps() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_front() -> ExitCode {
+    use std::io::{self, Write};
+
+    let result = hib_macos::watch_front_switches(|front| {
+        let value = match front {
+            Some(app) => serde_json::json!({
+                "name": app.name,
+                "id": app.id,
+                "counts_as": app.counts_as,
+                "pid": app.pid,
+            }),
+            None => serde_json::json!({
+                "name": null,
+                "id": null,
+                "counts_as": null,
+                "pid": null,
+            }),
+        };
+        println!("{value}");
+        let _ = io::stdout().flush();
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("can't watch front app: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_front() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_windows() -> ExitCode {
+    match hib_macos::read_windows() {
+        Ok(reading) => {
+            let value = serde_json::json!({
+                "screen_locked": reading.screen_locked,
+                "pip": {
+                    "showing": reading.pip.showing,
+                    "owned_by_other_process": reading.pip.owned_by_other_process,
+                    "owner_pid": reading.pip.owner_pid,
+                    "owner_id": reading.pip.owner_id,
+                },
+                "apps": reading.apps.iter().map(|app| {
+                    serde_json::json!({
+                        "name": app.name,
+                        "id": app.id,
+                        "visible": app.visible,
+                    })
+                }).collect::<Vec<_>>(),
+                "windows": reading.windows.iter().map(|window| {
+                    serde_json::json!({
+                        "owner_pid": window.owner_pid,
+                        "owner_id": window.owner_id,
+                        "owner_name": window.owner_name,
+                        "x": window.x,
+                        "y": window.y,
+                        "width": window.width,
+                        "height": window.height,
+                        "layer": window.layer,
+                        "alpha": window.alpha,
+                        "uncovered": window.uncovered,
+                        "visible": window.visible,
+                        "pip": window.pip,
+                    })
+                }).collect::<Vec<_>>(),
+            });
+            println!("{value}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("can't read windows: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_windows() -> ExitCode {
     eprintln!("needs macOS");
     ExitCode::from(1)
 }
