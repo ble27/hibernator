@@ -5,6 +5,10 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod idle;
 pub mod limits;
+pub mod memory;
 
 pub use config::{AppConfig, Config, ConfigError, IdleMinutes, IdleTerminal, Mode};
+pub use idle::{IdleTracker, idle_needed};
+pub use memory::{Level, MemoryReading, MemoryTracker};

@@ -2,6 +2,8 @@
 //!
 //! Later slices add more values here. Keep every (P) number in this file.
 
+use std::time::Duration;
+
 /// Default idle minutes at memory level Tight. User decision, not provisional.
 pub const DEFAULT_IDLE_MINUTES_TIGHT: u32 = 10;
 
@@ -13,3 +15,33 @@ pub const DEFAULT_IDLE_MINUTES_CRITICAL: u32 = 2;
 
 /// Idle minutes must be at least this large.
 pub const MIN_IDLE_MINUTES: u32 = 1;
+
+/// Bytes in one mebibyte, used for swap-traffic rates.
+pub const BYTES_PER_MIB: u64 = 1024 * 1024;
+
+/// Calm requires swap traffic under this rate. Provisional (P).
+pub const SWAP_TRAFFIC_CALM_BYTES_PER_SEC: u64 = 5 * BYTES_PER_MIB;
+
+/// High requires swap traffic over this rate. Provisional (P).
+pub const SWAP_TRAFFIC_HIGH_BYTES_PER_SEC: u64 = 20 * BYTES_PER_MIB;
+
+/// Warning pressure must last this long before Tight. Provisional (P).
+pub const TIGHT_WARNING_HOLD: Duration = Duration::from_secs(10);
+
+/// Swap traffic over the Calm rate must average this long before Tight. Provisional (P).
+pub const TIGHT_SWAP_HOLD: Duration = Duration::from_secs(60);
+
+/// Warning plus high swap must last this long before High. Provisional (P).
+pub const HIGH_HOLD: Duration = Duration::from_secs(15);
+
+/// Critical pressure must last this long before Critical. Provisional (P).
+pub const CRITICAL_HOLD: Duration = Duration::from_secs(5);
+
+/// A level falls only after its condition has been unmet this long. Provisional (P).
+pub const LEVEL_FALL_HOLD: Duration = Duration::from_secs(120);
+
+/// Check interval when memory is Calm. Provisional (P).
+pub const CALM_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Check interval when memory is Tight or worse. Provisional (P).
+pub const ACTIVE_CHECK_INTERVAL: Duration = Duration::from_secs(2);
