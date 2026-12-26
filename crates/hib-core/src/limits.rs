@@ -96,3 +96,28 @@ pub const VISIBLE_UNCOVERED_FRACTION: f64 = 0.05;
 
 /// Backup poll of the front app when an activation event is missed. Provisional (P).
 pub const FRONT_POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+/// K8 needs unsent data queued in this many checks. Provisional (P).
+pub const K8_QUEUE_CHECKS: u32 = 3;
+
+/// Gap between K8 socket checks. Provisional (P).
+pub const K8_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Unfinished download suffixes. Chrome uses `.crdownload`; Safari uses `.download`.
+pub const DOWNLOAD_FILE_SUFFIXES: &[&str] = &[".crdownload", ".download"];
+
+/// Known debugger program names for K11.
+pub const KNOWN_DEBUGGERS: &[&str] = &[
+    "lldb-dap",
+    "debugserver",
+    "dlv",
+    "debugpy",
+    "codelldb",
+    "gdb",
+];
+
+/// Shell program names used when `idle_terminal = "allow"`.
+pub const SHELL_PROGRAMS: &[&str] = &["zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh", "csh"];
+
+/// Assertion name Chrome uses while a download is in progress.
+pub const DOWNLOAD_ASSERTION_NAME: &str = "download";

@@ -20,9 +20,10 @@ pub use engine::{AppReading, Engine, SystemReading};
 pub use grouping::{AppGroup, GroupedApp, ProcessRecord, extra_program_roots, group_app};
 pub use idle::{IdleTracker, idle_needed};
 pub use limits::{
-    CHROME_BUNDLE_ID, CHROME_WEB_APP_PREFIX, DISPLAY_SLEEP_ASSERTION, FRONT_POLL_INTERVAL,
-    LEGACY_DISPLAY_SLEEP_ASSERTION, PIP_AGENT_BUNDLE_ID, SAFARI_BUNDLE_ID,
-    VISIBLE_UNCOVERED_FRACTION, WEBKIT_ID_PREFIX,
+    CHROME_BUNDLE_ID, CHROME_WEB_APP_PREFIX, DISPLAY_SLEEP_ASSERTION, DOWNLOAD_ASSERTION_NAME,
+    DOWNLOAD_FILE_SUFFIXES, FRONT_POLL_INTERVAL, K8_CHECK_INTERVAL, K8_QUEUE_CHECKS,
+    KNOWN_DEBUGGERS, LEGACY_DISPLAY_SLEEP_ASSERTION, PIP_AGENT_BUNDLE_ID, SAFARI_BUNDLE_ID,
+    SHELL_PROGRAMS, VISIBLE_UNCOVERED_FRACTION, VSCODE_BUNDLE_ID, WEBKIT_ID_PREFIX,
 };
 pub use memory::{Level, MemoryReading, MemoryTracker};
 pub use report::{
@@ -30,9 +31,10 @@ pub use report::{
     why_text,
 };
 pub use rules::{
-    AppMediaTarget, AudioProcessReading, AudioReading, CameraReading, MediaSnapshot, PipReading,
-    PowerAssertion, PowerReading, RuleHolds, RuleId, RuleResult, RuleSet, is_listed_browser,
-    is_webkit_identity, media_rules,
+    AppMediaTarget, AppWorkTarget, AudioProcessReading, AudioReading, CameraReading, FileInspect,
+    MediaSnapshot, PipReading, PowerAssertion, PowerReading, ProcessDevReading, RuleHolds, RuleId,
+    RuleResult, RuleSet, SocketInspect, UploadTracker, WorkSnapshot, is_download_assertion,
+    is_listed_browser, is_unfinished_download_name, is_webkit_identity, media_rules, work_rules,
 };
 pub use snapshot::{AppSnapshot, AppState, ClearReason, EngineOutput, Event, Snapshot};
 pub use visibility::{

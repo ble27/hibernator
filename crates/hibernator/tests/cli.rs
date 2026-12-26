@@ -105,3 +105,15 @@ fn probe_power_needs_macos() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_rules_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "rules", "chrome"])
+        .output()
+        .expect("failed to run hibernator probe rules");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}

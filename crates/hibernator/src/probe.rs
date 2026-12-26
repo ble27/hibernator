@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 /// Print one reading as JSON. On Linux this command needs macOS.
-pub fn run(reading: &str) -> ExitCode {
+pub fn run(reading: &str, app: Option<&str>) -> ExitCode {
     match reading {
         "memory" => probe_memory(),
         "apps" => probe_apps(),
@@ -12,6 +12,7 @@ pub fn run(reading: &str) -> ExitCode {
         "audio" => probe_audio(),
         "camera" => probe_camera(),
         "power" => probe_power(),
+        "rules" => probe_rules(app),
         other => {
             eprintln!("unknown reading: {other}");
             ExitCode::from(2)
@@ -271,6 +272,199 @@ fn probe_power() -> ExitCode {
 
 #[cfg(not(target_os = "macos"))]
 fn probe_power() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_rules(app_name: Option<&str>) -> ExitCode {
+    let Some(app_name) = app_name.filter(|name| !name.is_empty()) else {
+        eprintln!("probe rules needs an app name");
+        return ExitCode::from(2);
+    };
+    match read_rules(app_name) {
+        Ok(value) => {
+            println!("{value}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn read_rules(app_name: &str) -> Result<serde_json::Value, String> {
+    use std::path::PathBuf;
+    use std::thread;
+
+    use hib_core::{
+        AppGroup, AppWorkTarget, IdleTerminal, K8_CHECK_INTERVAL, K8_QUEUE_CHECKS, PowerReading,
+        SAFARI_BUNDLE_ID, SocketInspect, UploadTracker, WorkSnapshot, extra_program_roots,
+        group_app, is_webkit_identity, work_rules,
+    };
+
+    let config = load_probe_config();
+    let listed = config.as_ref().and_then(|config| {
+        config
+            .apps
+            .iter()
+            .find(|app| app.name == app_name || app.id == app_name)
+    });
+    if config
+        .as_ref()
+        .is_some_and(|config| !config.apps.is_empty())
+        && listed.is_none()
+    {
+        return Err(format!("{app_name} is not listed"));
+    }
+
+    let apps = hib_macos::read_apps().map_err(|err| format!("can't read apps: {err}"))?;
+    let sample = apps
+        .iter()
+        .find(|app| {
+            listed.is_some_and(|listed| listed.id == app.id)
+                || app.name.eq_ignore_ascii_case(app_name)
+                || app.id == app_name
+        })
+        .ok_or_else(|| format!("{app_name} is not running"))?;
+
+    let idle_terminal = listed
+        .map(|app| app.idle_terminal)
+        .unwrap_or(IdleTerminal::Keep);
+    let ignore_programs = listed
+        .map(|app| app.ignore_programs.clone())
+        .unwrap_or_default();
+
+    let processes =
+        hib_macos::list_processes().map_err(|err| format!("can't list processes: {err}"))?;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let bundle_path = processes
+        .iter()
+        .find(|process| process.pid == sample.pid)
+        .map(|process| process.program.clone())
+        .unwrap_or_default();
+    let group = AppGroup {
+        extra_roots: extra_program_roots(&sample.id, home.as_deref()),
+        bundle_id: sample.id.clone(),
+        bundle_path: bundle_root(&bundle_path),
+        main_pid: sample.pid,
+    };
+    let grouped = group_app(&group, &processes);
+    let webkit_pids: Vec<u32> = processes
+        .iter()
+        .filter(|process| is_webkit_identity(&process.program.to_string_lossy()))
+        .map(|process| process.pid)
+        .collect();
+
+    let mut inspect_pids: Vec<u32> = sample.processes.iter().map(|process| process.pid).collect();
+    if sample.id == SAFARI_BUNDLE_ID {
+        inspect_pids.extend(webkit_pids.iter().copied());
+        inspect_pids.sort_unstable();
+        inspect_pids.dedup();
+    }
+
+    let files = hib_macos::inspect_downloads(&inspect_pids);
+    let power = match hib_macos::read_power() {
+        Ok(sample) => PowerReading::Available(sample.readings()),
+        Err(_) => PowerReading::Failed,
+    };
+
+    let dev_processes = match grouped.as_ref() {
+        Some(grouped) => {
+            let mut rows = Vec::new();
+            for process in grouped.processes.iter().chain(grouped.outside.iter()) {
+                rows.push((
+                    process.pid,
+                    process.ppid,
+                    process.program.as_path(),
+                    grouped
+                        .outside
+                        .iter()
+                        .any(|outside| outside.pid == process.pid),
+                ));
+            }
+            hib_macos::read_dev_processes(&rows).map_err(|err| err.to_string())
+        }
+        None => Err("process tree unreadable".into()),
+    };
+
+    let target = AppWorkTarget {
+        id: sample.id.clone(),
+        pids: inspect_pids.clone(),
+        webkit_pids,
+        idle_terminal,
+        ignore_programs,
+    };
+
+    let mut tracker = UploadTracker::new();
+    let mut sockets = SocketInspect::Idle;
+    let mut queued_checks = 0;
+    for index in 0..K8_QUEUE_CHECKS {
+        sockets = hib_macos::inspect_sockets(&inspect_pids);
+        queued_checks = tracker.observe(app_name, &sockets);
+        if index + 1 < K8_QUEUE_CHECKS {
+            thread::sleep(K8_CHECK_INTERVAL);
+        }
+    }
+
+    let snapshot = WorkSnapshot {
+        files,
+        sockets,
+        power,
+        processes: dev_processes.clone(),
+        queued_checks,
+    };
+    let rules = work_rules(&target, &snapshot);
+    Ok(serde_json::json!({
+        "app": app_name,
+        "id": sample.id,
+        "K7": rule_json(rules.get(hib_core::RuleId::K7)),
+        "K8": rule_json(rules.get(hib_core::RuleId::K8)),
+        "K9": rule_json(rules.get(hib_core::RuleId::K9)),
+        "K10": rule_json(rules.get(hib_core::RuleId::K10)),
+        "K11": rule_json(rules.get(hib_core::RuleId::K11)),
+    }))
+}
+
+#[cfg(target_os = "macos")]
+fn rule_json(result: &hib_core::RuleResult) -> serde_json::Value {
+    match result {
+        hib_core::RuleResult::Clear => serde_json::json!({"state": "clear", "reason": ""}),
+        hib_core::RuleResult::Active(reason) => {
+            serde_json::json!({"state": "active", "reason": reason})
+        }
+        hib_core::RuleResult::Unknown(reason) => {
+            serde_json::json!({"state": "unknown", "reason": reason})
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn load_probe_config() -> Option<hib_core::Config> {
+    let home = std::env::var_os("HOME")?;
+    let path = std::path::PathBuf::from(home).join(".config/hibernator/config.toml");
+    let source = std::fs::read_to_string(path).ok()?;
+    hib_core::Config::parse(&source).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn bundle_root(program: &std::path::Path) -> std::path::PathBuf {
+    for ancestor in program.ancestors() {
+        if ancestor
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+        {
+            return ancestor.to_path_buf();
+        }
+    }
+    program.to_path_buf()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_rules(_app: Option<&str>) -> ExitCode {
     eprintln!("needs macOS");
     ExitCode::from(1)
 }

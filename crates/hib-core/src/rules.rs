@@ -7,9 +7,12 @@ use std::collections::HashMap;
 use std::fmt;
 use std::time::Duration;
 
+use crate::config::IdleTerminal;
 use crate::limits::{
-    CHROME_BUNDLE_ID, CHROME_WEB_APP_PREFIX, DISPLAY_SLEEP_ASSERTION, K1_HOLD, K4_HOLD,
-    LEGACY_DISPLAY_SLEEP_ASSERTION, SAFARI_BUNDLE_ID, WEBKIT_ID_PREFIX,
+    CHROME_BUNDLE_ID, CHROME_WEB_APP_PREFIX, DISPLAY_SLEEP_ASSERTION, DOWNLOAD_ASSERTION_NAME,
+    DOWNLOAD_FILE_SUFFIXES, K1_HOLD, K4_HOLD, K8_QUEUE_CHECKS, KNOWN_DEBUGGERS,
+    LEGACY_DISPLAY_SLEEP_ASSERTION, SAFARI_BUNDLE_ID, SHELL_PROGRAMS, VSCODE_BUNDLE_ID,
+    WEBKIT_ID_PREFIX,
 };
 use crate::visibility::canonical_bundle_id;
 
@@ -180,6 +183,8 @@ pub enum CameraReading {
 pub struct PowerAssertion {
     pub pid: u32,
     pub assertion_type: String,
+    /// True when the assertion name marks a download. The name itself is not kept.
+    pub download: bool,
 }
 
 /// Power assertions by process, or a failed reading.
@@ -406,6 +411,245 @@ fn unmatched_reason(kind: AudioKind) -> String {
     match kind {
         AudioKind::Output => "unmatched audio output".into(),
         AudioKind::Input => "unmatched audio input".into(),
+    }
+}
+
+/// True when an assertion name marks a download. Matching stays inside the check.
+pub fn is_download_assertion(name: &str) -> bool {
+    name.to_ascii_lowercase().contains(DOWNLOAD_ASSERTION_NAME)
+}
+
+/// True when an open path is an unfinished download. The path never leaves this check.
+pub fn is_unfinished_download_name(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    DOWNLOAD_FILE_SUFFIXES
+        .iter()
+        .any(|suffix| lower.ends_with(suffix))
+}
+
+/// Whether the app's files could be inspected for unfinished downloads.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FileInspect {
+    Failed,
+    Clear,
+    DownloadOpen { pid: u32 },
+}
+
+/// Whether the app's sockets could be inspected.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SocketInspect {
+    Failed,
+    Idle,
+    Queued { pid: u32 },
+}
+
+/// One process below an app, for K9 to K11.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProcessDevReading {
+    pub pid: u32,
+    pub ppid: u32,
+    pub program_name: String,
+    pub has_controlling_terminal: bool,
+    pub traced: bool,
+    pub outside: bool,
+    pub listen_port: Option<u16>,
+}
+
+/// One app the work rules can match against.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppWorkTarget {
+    pub id: String,
+    pub pids: Vec<u32>,
+    /// WebKit helper PIDs. Safari's K7 checks these as well as `pids`.
+    pub webkit_pids: Vec<u32>,
+    pub idle_terminal: IdleTerminal,
+    pub ignore_programs: Vec<String>,
+}
+
+/// Raw file, socket, power and process-tree readings for K7 to K11.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorkSnapshot {
+    pub files: FileInspect,
+    pub sockets: SocketInspect,
+    pub power: PowerReading,
+    pub processes: Result<Vec<ProcessDevReading>, String>,
+    /// How many of the last K8 checks saw queued send data, including this one.
+    pub queued_checks: u32,
+}
+
+/// Turn raw file, socket and developer-work readings into K7 to K11.
+///
+/// Other rules stay `Unknown("not read")`. A failed reading is `Unknown`, never `Clear`.
+pub fn work_rules(app: &AppWorkTarget, snapshot: &WorkSnapshot) -> RuleSet {
+    let mut rules = RuleSet::unknown("not read");
+    rules.set(RuleId::K7, download_rule(app, snapshot));
+    rules.set(RuleId::K8, upload_rule(snapshot));
+    rules.set(RuleId::K9, terminal_rule(app, snapshot));
+    rules.set(RuleId::K10, dev_server_rule(app, snapshot));
+    rules.set(RuleId::K11, debugger_rule(app, snapshot));
+    rules
+}
+
+fn download_rule(app: &AppWorkTarget, snapshot: &WorkSnapshot) -> RuleResult {
+    match &snapshot.files {
+        FileInspect::Failed => RuleResult::Unknown("can't inspect files".into()),
+        FileInspect::DownloadOpen { pid } => {
+            RuleResult::Active(format!("unfinished download pid {pid}"))
+        }
+        FileInspect::Clear => match &snapshot.power {
+            PowerReading::Failed => RuleResult::Unknown("power assertions unavailable".into()),
+            PowerReading::Available(assertions) => {
+                if assertions
+                    .iter()
+                    .any(|assertion| assertion.download && work_pid_belongs(assertion.pid, app))
+                {
+                    RuleResult::Active("download power assertion".into())
+                } else {
+                    RuleResult::Clear
+                }
+            }
+        },
+    }
+}
+
+fn upload_rule(snapshot: &WorkSnapshot) -> RuleResult {
+    match &snapshot.sockets {
+        SocketInspect::Failed => RuleResult::Unknown("can't inspect sockets".into()),
+        SocketInspect::Queued { pid } if snapshot.queued_checks >= K8_QUEUE_CHECKS => {
+            RuleResult::Active(format!("unsent data queued pid {pid}"))
+        }
+        SocketInspect::Queued { .. } | SocketInspect::Idle => RuleResult::Clear,
+    }
+}
+
+fn terminal_rule(app: &AppWorkTarget, snapshot: &WorkSnapshot) -> RuleResult {
+    if !is_vscode(&app.id) {
+        return RuleResult::Clear;
+    }
+    let processes = match tree(snapshot) {
+        Ok(processes) => processes,
+        Err(result) => return result,
+    };
+    for process in processes {
+        if !process.has_controlling_terminal {
+            continue;
+        }
+        if app.idle_terminal == IdleTerminal::Allow && idle_shell(process, processes) {
+            continue;
+        }
+        return RuleResult::Active(format!("{} (pid {})", process.program_name, process.pid));
+    }
+    RuleResult::Clear
+}
+
+fn dev_server_rule(app: &AppWorkTarget, snapshot: &WorkSnapshot) -> RuleResult {
+    if !is_vscode(&app.id) {
+        return RuleResult::Clear;
+    }
+    let processes = match tree(snapshot) {
+        Ok(processes) => processes,
+        Err(result) => return result,
+    };
+    for process in processes {
+        if ignored(process, app) {
+            continue;
+        }
+        if process.outside {
+            if let Some(port) = process.listen_port {
+                return RuleResult::Active(format!(
+                    "{} (pid {}), listening on port {port}",
+                    process.program_name, process.pid
+                ));
+            }
+            return RuleResult::Active(format!("{} (pid {})", process.program_name, process.pid));
+        }
+    }
+    RuleResult::Clear
+}
+
+fn debugger_rule(app: &AppWorkTarget, snapshot: &WorkSnapshot) -> RuleResult {
+    if !is_vscode(&app.id) {
+        return RuleResult::Clear;
+    }
+    let processes = match tree(snapshot) {
+        Ok(processes) => processes,
+        Err(result) => return result,
+    };
+    for process in processes {
+        if process.traced {
+            return RuleResult::Active(format!("traced pid {}", process.pid));
+        }
+        if is_known_debugger(&process.program_name) {
+            return RuleResult::Active(format!("{} (pid {})", process.program_name, process.pid));
+        }
+    }
+    RuleResult::Clear
+}
+
+fn tree(snapshot: &WorkSnapshot) -> Result<&[ProcessDevReading], RuleResult> {
+    match &snapshot.processes {
+        Ok(processes) => Ok(processes),
+        Err(_) => Err(RuleResult::Unknown("process tree unreadable".into())),
+    }
+}
+
+fn idle_shell(process: &ProcessDevReading, processes: &[ProcessDevReading]) -> bool {
+    is_shell(&process.program_name)
+        && !processes
+            .iter()
+            .any(|other| other.ppid == process.pid && other.pid != process.pid)
+}
+
+fn ignored(process: &ProcessDevReading, app: &AppWorkTarget) -> bool {
+    app.ignore_programs
+        .iter()
+        .any(|name| name == &process.program_name)
+}
+
+fn is_vscode(id: &str) -> bool {
+    canonical_bundle_id(id) == VSCODE_BUNDLE_ID
+}
+
+fn work_pid_belongs(pid: u32, app: &AppWorkTarget) -> bool {
+    if app.pids.contains(&pid) {
+        return true;
+    }
+    canonical_bundle_id(&app.id) == SAFARI_BUNDLE_ID && app.webkit_pids.contains(&pid)
+}
+
+fn is_shell(name: &str) -> bool {
+    SHELL_PROGRAMS.contains(&name)
+}
+
+fn is_known_debugger(name: &str) -> bool {
+    KNOWN_DEBUGGERS.contains(&name)
+}
+
+/// Counts consecutive K8 checks that saw queued send data.
+#[derive(Clone, Debug, Default)]
+pub struct UploadTracker {
+    queued: HashMap<String, u32>,
+}
+
+impl UploadTracker {
+    /// Empty tracker.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record one socket check. Returns how many queued checks now stand, including this one.
+    pub fn observe(&mut self, app: &str, sockets: &SocketInspect) -> u32 {
+        match sockets {
+            SocketInspect::Queued { .. } => {
+                let count = self.queued.entry(app.to_string()).or_insert(0);
+                *count = count.saturating_add(1);
+                *count
+            }
+            SocketInspect::Idle | SocketInspect::Failed => {
+                self.queued.remove(app);
+                0
+            }
+        }
     }
 }
 
@@ -640,6 +884,7 @@ mod tests {
         snapshot.power = PowerReading::Available(vec![PowerAssertion {
             pid: 11,
             assertion_type: DISPLAY_SLEEP_ASSERTION.into(),
+            download: false,
         }]);
         assert!(matches!(
             result(&chrome(), &snapshot, RuleId::K2),
@@ -658,6 +903,7 @@ mod tests {
         snapshot.power = PowerReading::Available(vec![PowerAssertion {
             pid: 30,
             assertion_type: "PreventUserIdleSystemSleep".into(),
+            download: false,
         }]);
         assert!(matches!(
             result(&vscode(), &snapshot, RuleId::K6),
@@ -719,5 +965,304 @@ mod tests {
         assert!(!is_webkit_identity("com.google.Chrome"));
         assert!(is_listed_browser("com.google.Chrome.app.example"));
         assert!(!is_listed_browser("com.microsoft.VSCode"));
+    }
+
+    fn chrome_work() -> AppWorkTarget {
+        AppWorkTarget {
+            id: CHROME_BUNDLE_ID.into(),
+            pids: vec![10, 11],
+            webkit_pids: vec![21, 22],
+            idle_terminal: IdleTerminal::Keep,
+            ignore_programs: Vec::new(),
+        }
+    }
+
+    fn safari_work() -> AppWorkTarget {
+        AppWorkTarget {
+            id: SAFARI_BUNDLE_ID.into(),
+            pids: vec![20],
+            webkit_pids: vec![21, 22],
+            idle_terminal: IdleTerminal::Keep,
+            ignore_programs: Vec::new(),
+        }
+    }
+
+    fn vscode_work() -> AppWorkTarget {
+        AppWorkTarget {
+            id: VSCODE_BUNDLE_ID.into(),
+            pids: vec![30],
+            webkit_pids: Vec::new(),
+            idle_terminal: IdleTerminal::Keep,
+            ignore_programs: Vec::new(),
+        }
+    }
+
+    fn quiet_work() -> WorkSnapshot {
+        WorkSnapshot {
+            files: FileInspect::Clear,
+            sockets: SocketInspect::Idle,
+            power: PowerReading::Available(Vec::new()),
+            processes: Ok(Vec::new()),
+            queued_checks: 0,
+        }
+    }
+
+    fn work_result(app: &AppWorkTarget, snapshot: &WorkSnapshot, id: RuleId) -> RuleResult {
+        work_rules(app, snapshot).get(id).clone()
+    }
+
+    fn shell(pid: u32, ppid: u32) -> ProcessDevReading {
+        ProcessDevReading {
+            pid,
+            ppid,
+            program_name: "zsh".into(),
+            has_controlling_terminal: true,
+            traced: false,
+            outside: true,
+            listen_port: None,
+        }
+    }
+
+    #[test]
+    fn rules_unfinished_download_activates_k7() {
+        let mut snapshot = quiet_work();
+        snapshot.files = FileInspect::DownloadOpen { pid: 11 };
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K7),
+            RuleResult::Active(_)
+        ));
+        assert_eq!(
+            work_result(&chrome_work(), &quiet_work(), RuleId::K7),
+            RuleResult::Clear
+        );
+    }
+
+    #[test]
+    fn rules_failed_file_inspect_is_unknown() {
+        let mut snapshot = quiet_work();
+        snapshot.files = FileInspect::Failed;
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K7),
+            RuleResult::Unknown(_)
+        ));
+    }
+
+    #[test]
+    fn rules_download_assertion_activates_k7() {
+        let mut snapshot = quiet_work();
+        snapshot.power = PowerReading::Available(vec![PowerAssertion {
+            pid: 10,
+            assertion_type: "NoIdleSleepAssertion".into(),
+            download: true,
+        }]);
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K7),
+            RuleResult::Active(_)
+        ));
+        snapshot.power = PowerReading::Available(vec![PowerAssertion {
+            pid: 21,
+            assertion_type: "NoIdleSleepAssertion".into(),
+            download: true,
+        }]);
+        assert!(matches!(
+            work_result(&safari_work(), &snapshot, RuleId::K7),
+            RuleResult::Active(_)
+        ));
+        assert_eq!(
+            work_result(&chrome_work(), &snapshot, RuleId::K7),
+            RuleResult::Clear
+        );
+    }
+
+    #[test]
+    fn rules_failed_power_makes_k7_unknown_when_files_are_clear() {
+        let mut snapshot = quiet_work();
+        snapshot.power = PowerReading::Failed;
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K7),
+            RuleResult::Unknown(_)
+        ));
+    }
+
+    #[test]
+    fn rules_k8_needs_three_queued_checks() {
+        let mut snapshot = quiet_work();
+        snapshot.sockets = SocketInspect::Queued { pid: 11 };
+        snapshot.queued_checks = 2;
+        assert_eq!(
+            work_result(&chrome_work(), &snapshot, RuleId::K8),
+            RuleResult::Clear
+        );
+        snapshot.queued_checks = 3;
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K8),
+            RuleResult::Active(_)
+        ));
+    }
+
+    #[test]
+    fn rules_failed_socket_inspect_is_unknown() {
+        let mut snapshot = quiet_work();
+        snapshot.sockets = SocketInspect::Failed;
+        assert!(matches!(
+            work_result(&chrome_work(), &snapshot, RuleId::K8),
+            RuleResult::Unknown(_)
+        ));
+    }
+
+    #[test]
+    fn rules_upload_tracker_resets_when_queue_clears() {
+        let mut tracker = UploadTracker::new();
+        assert_eq!(
+            tracker.observe("chrome", &SocketInspect::Queued { pid: 11 }),
+            1
+        );
+        assert_eq!(
+            tracker.observe("chrome", &SocketInspect::Queued { pid: 11 }),
+            2
+        );
+        assert_eq!(tracker.observe("chrome", &SocketInspect::Idle), 0);
+        assert_eq!(
+            tracker.observe("chrome", &SocketInspect::Queued { pid: 11 }),
+            1
+        );
+    }
+
+    #[test]
+    fn rules_terminal_keeps_vscode_awake() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Ok(vec![shell(41, 30)]);
+        assert!(matches!(
+            work_result(&vscode_work(), &snapshot, RuleId::K9),
+            RuleResult::Active(_)
+        ));
+        assert_eq!(
+            work_result(&chrome_work(), &snapshot, RuleId::K9),
+            RuleResult::Clear
+        );
+    }
+
+    #[test]
+    fn rules_idle_terminal_allow_ignores_shell_with_no_command() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Ok(vec![shell(41, 30)]);
+        let mut app = vscode_work();
+        app.idle_terminal = IdleTerminal::Allow;
+        assert_eq!(work_result(&app, &snapshot, RuleId::K9), RuleResult::Clear);
+        snapshot.processes = Ok(vec![
+            shell(41, 30),
+            ProcessDevReading {
+                pid: 42,
+                ppid: 41,
+                program_name: "vim".into(),
+                has_controlling_terminal: true,
+                traced: false,
+                outside: true,
+                listen_port: None,
+            },
+        ]);
+        assert!(matches!(
+            work_result(&app, &snapshot, RuleId::K9),
+            RuleResult::Active(_)
+        ));
+    }
+
+    #[test]
+    fn rules_outside_process_activates_k10() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Ok(vec![ProcessDevReading {
+            pid: 50,
+            ppid: 30,
+            program_name: "node".into(),
+            has_controlling_terminal: false,
+            traced: false,
+            outside: true,
+            listen_port: Some(5173),
+        }]);
+        let result = work_result(&vscode_work(), &snapshot, RuleId::K10);
+        match result {
+            RuleResult::Active(reason) => {
+                assert!(reason.contains("5173"), "{reason}");
+                assert!(!reason.contains('/'), "{reason}");
+            }
+            other => panic!("expected active, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rules_ignore_programs_skips_listed_outside_program() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Ok(vec![ProcessDevReading {
+            pid: 51,
+            ppid: 30,
+            program_name: "gopls".into(),
+            has_controlling_terminal: false,
+            traced: false,
+            outside: true,
+            listen_port: None,
+        }]);
+        assert!(matches!(
+            work_result(&vscode_work(), &snapshot, RuleId::K10),
+            RuleResult::Active(_)
+        ));
+        let mut app = vscode_work();
+        app.ignore_programs = vec!["gopls".into()];
+        assert_eq!(work_result(&app, &snapshot, RuleId::K10), RuleResult::Clear);
+    }
+
+    #[test]
+    fn rules_traced_or_known_debugger_activates_k11() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Ok(vec![ProcessDevReading {
+            pid: 60,
+            ppid: 30,
+            program_name: "node".into(),
+            has_controlling_terminal: false,
+            traced: true,
+            outside: true,
+            listen_port: None,
+        }]);
+        assert!(matches!(
+            work_result(&vscode_work(), &snapshot, RuleId::K11),
+            RuleResult::Active(_)
+        ));
+        snapshot.processes = Ok(vec![ProcessDevReading {
+            pid: 61,
+            ppid: 30,
+            program_name: "lldb-dap".into(),
+            has_controlling_terminal: false,
+            traced: false,
+            outside: false,
+            listen_port: None,
+        }]);
+        assert!(matches!(
+            work_result(&vscode_work(), &snapshot, RuleId::K11),
+            RuleResult::Active(_)
+        ));
+    }
+
+    #[test]
+    fn rules_unreadable_tree_is_unknown_for_vscode() {
+        let mut snapshot = quiet_work();
+        snapshot.processes = Err("unreadable".into());
+        for id in [RuleId::K9, RuleId::K10, RuleId::K11] {
+            assert!(matches!(
+                work_result(&vscode_work(), &snapshot, id),
+                RuleResult::Unknown(_)
+            ));
+            assert_eq!(
+                work_result(&chrome_work(), &snapshot, id),
+                RuleResult::Clear
+            );
+        }
+    }
+
+    #[test]
+    fn rules_download_name_stays_inside_the_check() {
+        assert!(is_unfinished_download_name("/tmp/x.crdownload"));
+        assert!(is_unfinished_download_name("/tmp/x.download"));
+        assert!(!is_unfinished_download_name("/tmp/x.txt"));
+        assert!(is_download_assertion("Download in progress"));
+        assert!(!is_download_assertion("Playing audio"));
     }
 }

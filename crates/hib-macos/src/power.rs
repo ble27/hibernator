@@ -6,7 +6,7 @@
 use std::fmt;
 use std::ptr::{self, NonNull};
 
-use hib_core::PowerAssertion;
+use hib_core::{PowerAssertion, is_download_assertion};
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_io_kit::{IOPMCopyAssertionsByProcess, kIOReturnSuccess};
 
@@ -22,6 +22,8 @@ pub struct PowerAssertionSample {
     pub pid: u32,
     pub assertion_type: String,
     pub level: i32,
+    /// True when the assertion name marks a download. The name is not stored.
+    pub download: bool,
 }
 
 /// A power reading that could not be taken.
@@ -55,6 +57,7 @@ impl PowerSample {
             .map(|assertion| PowerAssertion {
                 pid: assertion.pid,
                 assertion_type: assertion.assertion_type.clone(),
+                download: assertion.download,
             })
             .collect()
     }
@@ -114,6 +117,7 @@ fn parse_assertion(pid: u32, dict: &CFDictionary) -> Option<PowerAssertionSample
     let dict = unsafe { dict.cast_unchecked::<CFString, CFType>() };
     let type_key = CFString::from_str("AssertType");
     let level_key = CFString::from_str("AssertLevel");
+    let name_key = CFString::from_str("AssertName");
     let assertion_type = dict
         .get(&*type_key)?
         .downcast::<CFString>()
@@ -127,9 +131,14 @@ fn parse_assertion(pid: u32, dict: &CFDictionary) -> Option<PowerAssertionSample
         .and_then(|value| value.downcast::<CFNumber>().ok())
         .and_then(|number| number.as_i32())
         .unwrap_or(255);
+    let download = dict
+        .get(&*name_key)
+        .and_then(|value| value.downcast::<CFString>().ok())
+        .is_some_and(|name| is_download_assertion(&name.to_string()));
     Some(PowerAssertionSample {
         pid,
         assertion_type,
         level,
+        download,
     })
 }

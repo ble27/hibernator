@@ -28,8 +28,10 @@ enum Commands {
     },
     /// Print one raw reading as JSON.
     Probe {
-        /// Reading to print, such as `memory`, `apps`, `front`, `windows`, `audio`, `camera` or `power`.
+        /// Reading to print, such as `memory`, `apps`, `front`, `windows`, `audio`, `camera`, `power` or `rules`.
         reading: String,
+        /// App name for `probe rules <app>`.
+        app: Option<String>,
     },
 }
 
@@ -38,7 +40,7 @@ fn main() -> ExitCode {
     match cli.command {
         None => ExitCode::SUCCESS,
         Some(Commands::CheckConfig { file }) => check_config(&file),
-        Some(Commands::Probe { reading }) => probe::run(&reading),
+        Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),
     }
 }
 
