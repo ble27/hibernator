@@ -21,3 +21,15 @@ fn unknown_command_exits_two() {
         .expect("failed to run hibernator with an unknown command");
     assert_eq!(status.code(), Some(2));
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_memory_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "memory"])
+        .output()
+        .expect("failed to run hibernator probe memory");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}

@@ -128,6 +128,10 @@ dependencies = [
 [[package]]
 name = "hib-macos"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "mach2",
+]
 
 [[package]]
 name = "hibernator"
@@ -135,6 +139,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "hib-core",
+ "hib-macos",
+ "serde_json",
 ]
 
 [[package]]
@@ -158,6 +164,18 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "libc"
+version = "0.2.192"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
+[[package]]
+name = "mach2"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173eb56ebc9c6be115dcacdefc557bd5f7d3692ea44e98dcfc0bd257c6292ab9"
 
 [[package]]
 name = "memchr"

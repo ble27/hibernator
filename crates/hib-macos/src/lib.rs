@@ -4,3 +4,7 @@
 //! build and test on Linux.
 
 #![cfg(target_os = "macos")]
+
+pub mod memory;
+
+pub use memory::{MemoryError, MemorySample, read_memory};

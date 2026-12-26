@@ -9,6 +9,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use hib_core::config::Config;
 
+mod probe;
+
 /// Watch listed apps and the memory they compete for. This version only watches.
 #[derive(Parser, Debug)]
 #[command(name = "hibernator", version, about, long_about = None)]
@@ -24,6 +26,11 @@ enum Commands {
         /// Settings file to read.
         file: PathBuf,
     },
+    /// Print one raw reading as JSON.
+    Probe {
+        /// Reading to print, such as `memory`.
+        reading: String,
+    },
 }
 
 fn main() -> ExitCode {
@@ -31,6 +38,7 @@ fn main() -> ExitCode {
     match cli.command {
         None => ExitCode::SUCCESS,
         Some(Commands::CheckConfig { file }) => check_config(&file),
+        Some(Commands::Probe { reading }) => probe::run(&reading),
     }
 }
 
