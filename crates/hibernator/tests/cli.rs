@@ -33,3 +33,15 @@ fn probe_memory_needs_macos() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_apps_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "apps"])
+        .output()
+        .expect("failed to run hibernator probe apps");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}

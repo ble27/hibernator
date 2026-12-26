@@ -28,7 +28,7 @@ enum Commands {
     },
     /// Print one raw reading as JSON.
     Probe {
-        /// Reading to print, such as `memory`.
+        /// Reading to print, such as `memory` or `apps`.
         reading: String,
     },
 }

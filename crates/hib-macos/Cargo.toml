@@ -12,6 +12,12 @@ unused_must_use = "deny"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 
+[dependencies]
+hib-core.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc.workspace = true
+libproc.workspace = true
 mach2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true

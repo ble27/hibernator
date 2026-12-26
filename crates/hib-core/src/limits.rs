@@ -69,3 +69,6 @@ pub const K4_HOLD: Duration = Duration::from_secs(2 * 60);
 
 /// Bundle ID treated as Safari: partial RAM, size limit skipped, considered last.
 pub const SAFARI_BUNDLE_ID: &str = "com.apple.Safari";
+
+/// Bundle ID for VS Code. Extension programs under `~/.vscode/extensions` count as the app.
+pub const VSCODE_BUNDLE_ID: &str = "com.microsoft.VSCode";
