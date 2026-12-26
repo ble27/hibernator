@@ -1,0 +1,22 @@
+mode = "dry-run"            # the only value in this version
+
+[idle_minutes]
+tight = 10
+high = 5                    # provisional
+critical = 2                # provisional
+
+# Nothing is watched until you list an app. Uncomment and edit.
+
+# [[app]]
+# id = "com.google.Chrome"
+# name = "chrome"
+
+# [[app]]
+# id = "com.microsoft.VSCode"
+# name = "vscode"
+# idle_terminal = "keep"      # "keep" (default) or "allow"
+# ignore_programs = []        # for example ["gopls"]
+
+# [[app]]
+# id = "com.apple.Safari"
+# name = "safari"

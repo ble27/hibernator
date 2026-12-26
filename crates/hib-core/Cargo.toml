@@ -6,5 +6,9 @@ rust-version.workspace = true
 publish.workspace = true
 description = "Settings, memory levels, decisions and wording for hibernator"
 
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+
 [lints]
 workspace = true

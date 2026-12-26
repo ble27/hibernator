@@ -8,6 +8,7 @@ description = "Watch listed apps and the memory they compete for. This version o
 
 [dependencies]
 clap.workspace = true
+hib-core.workspace = true
 
 [lints]
 workspace = true

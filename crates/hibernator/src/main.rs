@@ -2,13 +2,54 @@
 
 #![forbid(unsafe_code)]
 
-use clap::Parser;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use hib_core::config::Config;
 
 /// Watch listed apps and the memory they compete for. This version only watches.
 #[derive(Parser, Debug)]
 #[command(name = "hibernator", version, about, long_about = None)]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
 
-fn main() {
-    let _cli = Cli::parse();
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Check a settings file and show each mistake.
+    CheckConfig {
+        /// Settings file to read.
+        file: PathBuf,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match cli.command {
+        None => ExitCode::SUCCESS,
+        Some(Commands::CheckConfig { file }) => check_config(&file),
+    }
+}
+
+fn check_config(path: &Path) -> ExitCode {
+    let source = match fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(err) => {
+            eprintln!("can't read {}: {err}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+
+    match Config::parse(&source) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(errors) => {
+            for error in errors {
+                eprintln!("{error}");
+            }
+            ExitCode::from(2)
+        }
+    }
 }
