@@ -1,3 +1,5 @@
-# New repo
+# hibernator
 
-This repo was created by a Cursor cloud agent.
+`hibernator` is a small background program for macOS, controlled from the terminal. It watches the apps you list and the memory they compete for.
+
+This version only watches. It decides when it would act, explains why, and changes no other app.

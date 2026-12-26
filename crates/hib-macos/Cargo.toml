@@ -1,0 +1,15 @@
+[package]
+name = "hib-macos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Read-only macOS access for hibernator"
+
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[target.'cfg(target_os = "macos")'.dependencies]
