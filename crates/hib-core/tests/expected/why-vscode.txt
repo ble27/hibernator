@@ -1,0 +1,9 @@
+vscode is kept awake.
+  terminal     ACTIVE   zsh (pid 4121)
+  dev server   ACTIVE   node (pid 4188), listening on port 5173
+  debugger     clear
+  window       clear    fully covered
+  audio, call  clear    a silent call can't be detected
+  download     clear
+  upload       clear    some uploads can't be detected
+Idle for 22 min (needs 10). If the rules clear: would act.

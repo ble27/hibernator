@@ -1,0 +1,6 @@
+Dry run: nothing is being changed.
+Memory: calm for 3 min. Swap used: 0 B.
+
+No apps listed.
+
+Estimated memory saved: none. Dry run changes nothing.

@@ -1,0 +1,7 @@
+Dry run: nothing is being changed.
+Memory: tight for 6 min. Swap used: not available.
+
+APP      STATE                RAM NOW        WHY
+chrome   kept awake           not available  window check failed
+
+Estimated memory saved: none. Dry run changes nothing.

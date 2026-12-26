@@ -8,6 +8,7 @@ description = "Settings, memory levels, decisions and wording for hibernator"
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 toml.workspace = true
 
 [lints]

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "paused": true,
+  "pause_remaining_secs": 1440,
+  "settings_warning": null,
+  "message": "Dry run: nothing is being changed.",
+  "memory": {
+    "level": "tight",
+    "level_for_secs": 360,
+    "swap_used_bytes": 2469606195,
+    "swap_used": "2.3 GB"
+  },
+  "apps": [
+    {
+      "name": "chrome",
+      "id": "com.google.Chrome",
+      "state": "idle",
+      "state_text": "idle",
+      "ram_bytes": 1395864371,
+      "ram": "1.3 GB",
+      "idle_secs": 840,
+      "idle_needed_secs": 600,
+      "marked_for_secs": null,
+      "partial": false,
+      "kept_awake": false,
+      "why": "idle 14 min"
+    },
+    {
+      "name": "vscode",
+      "id": "com.microsoft.VSCode",
+      "state": "kept_awake",
+      "state_text": "kept awake",
+      "ram_bytes": 1181116006,
+      "ram": "1.1 GB",
+      "idle_secs": 1320,
+      "idle_needed_secs": 600,
+      "marked_for_secs": null,
+      "partial": false,
+      "kept_awake": true,
+      "why": "a terminal is open"
+    },
+    {
+      "name": "safari",
+      "id": "com.apple.Safari",
+      "state": "idle",
+      "state_text": "idle (partial)",
+      "ram_bytes": 220200960,
+      "ram": "210 MB",
+      "idle_secs": 480,
+      "idle_needed_secs": 600,
+      "marked_for_secs": null,
+      "partial": true,
+      "kept_awake": false,
+      "why": "main process only"
+    }
+  ],
+  "estimated_memory_saved": "none"
+}

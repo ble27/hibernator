@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "paused": false,
+  "pause_remaining_secs": null,
+  "settings_warning": null,
+  "message": "Dry run: nothing is being changed.",
+  "memory": {
+    "level": "calm",
+    "level_for_secs": 180,
+    "swap_used_bytes": 0,
+    "swap_used": "0 B"
+  },
+  "apps": [],
+  "estimated_memory_saved": "none"
+}

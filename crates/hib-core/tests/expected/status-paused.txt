@@ -1,0 +1,10 @@
+Dry run: nothing is being changed.
+Paused. 24 min remaining.
+Memory: tight for 6 min. Swap used: 2.3 GB.
+
+APP      STATE                RAM NOW   WHY
+chrome   idle                 1.3 GB    idle 14 min
+vscode   kept awake           1.1 GB    a terminal is open
+safari   idle (partial)       210 MB    main process only
+
+Estimated memory saved: none. Dry run changes nothing.

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "paused": false,
+  "pause_remaining_secs": null,
+  "settings_warning": null,
+  "message": "Dry run: nothing is being changed.",
+  "memory": {
+    "level": "tight",
+    "level_for_secs": 360,
+    "swap_used_bytes": null,
+    "swap_used": "not available"
+  },
+  "apps": [
+    {
+      "name": "chrome",
+      "id": "com.google.Chrome",
+      "state": "kept_awake",
+      "state_text": "kept awake",
+      "ram_bytes": null,
+      "ram": "not available",
+      "idle_secs": 840,
+      "idle_needed_secs": 600,
+      "marked_for_secs": null,
+      "partial": false,
+      "kept_awake": true,
+      "why": "window check failed"
+    }
+  ],
+  "estimated_memory_saved": "none"
+}

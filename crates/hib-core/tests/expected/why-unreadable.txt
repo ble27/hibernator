@@ -1,0 +1,6 @@
+chrome is kept awake.
+  window       UNKNOWN  window list missing
+  audio, call  clear    a silent call can't be detected
+  download     clear
+  upload       clear    some uploads can't be detected
+Idle for 14 min (needs 10). If the rules clear: would act.
