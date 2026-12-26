@@ -82,6 +82,15 @@ pub const CHROME_WEB_APP_PREFIX: &str = "com.google.Chrome.app.";
 /// Bundle ID of the system Picture-in-Picture agent.
 pub const PIP_AGENT_BUNDLE_ID: &str = "com.apple.PIPAgent";
 
+/// Prefix of WebKit helper bundle IDs and program paths, such as `com.apple.WebKit.WebContent`.
+pub const WEBKIT_ID_PREFIX: &str = "com.apple.WebKit";
+
+/// Assertion type that keeps the display on. Used by K2.
+pub const DISPLAY_SLEEP_ASSERTION: &str = "PreventUserIdleDisplaySleep";
+
+/// Older name for an assertion that keeps the display on.
+pub const LEGACY_DISPLAY_SLEEP_ASSERTION: &str = "NoDisplaySleepAssertion";
+
 /// A window is visible when more than this fraction of it is uncovered. Provisional (P).
 pub const VISIBLE_UNCOVERED_FRACTION: f64 = 0.05;
 

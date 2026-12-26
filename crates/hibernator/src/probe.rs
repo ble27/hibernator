@@ -9,6 +9,9 @@ pub fn run(reading: &str) -> ExitCode {
         "apps" => probe_apps(),
         "front" => probe_front(),
         "windows" => probe_windows(),
+        "audio" => probe_audio(),
+        "camera" => probe_camera(),
+        "power" => probe_power(),
         other => {
             eprintln!("unknown reading: {other}");
             ExitCode::from(2)
@@ -180,6 +183,94 @@ fn probe_windows() -> ExitCode {
 
 #[cfg(not(target_os = "macos"))]
 fn probe_windows() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_audio() -> ExitCode {
+    match hib_macos::read_audio() {
+        Ok(sample) => {
+            let value = serde_json::json!({
+                "processes": sample.processes.iter().map(|process| {
+                    serde_json::json!({
+                        "pid": process.pid,
+                        "bundle_id": process.bundle_id,
+                        "output_running": process.output_running,
+                        "input_running": process.input_running,
+                    })
+                }).collect::<Vec<_>>(),
+            });
+            println!("{value}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("can't read audio: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_audio() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_camera() -> ExitCode {
+    match hib_macos::read_camera() {
+        Ok(sample) => {
+            let value = serde_json::json!({
+                "any_on": sample.any_on,
+                "devices": sample.devices.iter().map(|device| {
+                    serde_json::json!({
+                        "device_id": device.device_id,
+                        "running_somewhere": device.running_somewhere,
+                    })
+                }).collect::<Vec<_>>(),
+            });
+            println!("{value}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("can't read camera: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_camera() -> ExitCode {
+    eprintln!("needs macOS");
+    ExitCode::from(1)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_power() -> ExitCode {
+    match hib_macos::read_power() {
+        Ok(sample) => {
+            let value = serde_json::json!({
+                "assertions": sample.assertions.iter().map(|assertion| {
+                    serde_json::json!({
+                        "pid": assertion.pid,
+                        "type": assertion.assertion_type,
+                        "level": assertion.level,
+                    })
+                }).collect::<Vec<_>>(),
+            });
+            println!("{value}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("can't read power: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_power() -> ExitCode {
     eprintln!("needs macOS");
     ExitCode::from(1)
 }

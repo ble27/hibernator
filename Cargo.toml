@@ -33,11 +33,26 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
     "CFString",
     "CFCGTypes",
 ] }
+objc2-core-audio = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "AudioHardware",
+] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
     "std",
     "CGGeometry",
     "CGSession",
     "CGWindow",
+] }
+objc2-core-media-io = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CMIOHardware",
+    "CMIOHardwareDevice",
+    "CMIOHardwareObject",
+    "CMIOHardwareSystem",
+] }
+objc2-io-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "pwr_mgt",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",

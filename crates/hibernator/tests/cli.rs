@@ -69,3 +69,39 @@ fn probe_windows_needs_macos() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_audio_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "audio"])
+        .output()
+        .expect("failed to run hibernator probe audio");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_camera_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "camera"])
+        .output()
+        .expect("failed to run hibernator probe camera");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn probe_power_needs_macos() {
+    let output = hibernator()
+        .args(["probe", "power"])
+        .output()
+        .expect("failed to run hibernator probe power");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
+}
