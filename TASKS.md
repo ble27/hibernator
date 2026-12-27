@@ -8,7 +8,7 @@ Start each numbered task with a new agent using fork_turns="none" and a clean wo
 
 ## 11 · Observe listed apps once
 - [ ] Implement a macOS sampler and expose `hibernator observe` using the existing config path and status formatter. No dependencies beyond baseline.
-- Acceptance: a configured running app, missing app, front app and partial reading map to Engine inputs by bundle ID. Combine memory, window visibility (K3), media and work K1–K11. Reuse readers, track uploads across samples without sleeping inside a poll, keep failed inputs conservative and avoid sensitive output. Exercise mapping/failure with tests and run a Finder observation on macOS. Linux explains the OS requirement.
+- Acceptance: a configured running app, missing app, front app and partial reading map to Engine inputs by bundle ID. Combine memory, window visibility (K3), media and work K1–K11. Reuse readers, track uploads across samples without sleeping inside a poll, keep failed inputs conservative and avoid sensitive output. Exercise mapping/failure with tests and run a native Finder fixture plus a Calculator CLI observation on macOS. Linux explains the OS requirement.
 - Contract: crates/hibernator/src/sample.rs exports crate-visible Sampler::new() and read(&mut self, config: &hib_core::Config) -> Result<hib_core::SystemReading, String>. Use only a small dispatch addition to main.rs.
 
 ## 12 · Run and query the background monitor
