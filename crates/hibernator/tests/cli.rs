@@ -148,3 +148,13 @@ fn rules_rejects_invalid_settings_before_reading_apps() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("invalid settings"));
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn login_agent_needs_macos() {
+    for command in ["install", "uninstall"] {
+        let output = hibernator().arg(command).output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
+    }
+}

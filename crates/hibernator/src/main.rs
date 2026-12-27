@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use hib_core::config::Config;
 
+mod install;
 mod probe;
 
 /// Watch listed apps and the memory they compete for. This version only watches.
@@ -21,6 +22,10 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// Start the monitor now and at login (macOS).
+    Install,
+    /// Remove the login agent and keep settings (macOS).
+    Uninstall,
     /// Check a settings file and show each mistake.
     CheckConfig {
         /// Settings file to read.
@@ -39,6 +44,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         None => ExitCode::SUCCESS,
+        Some(Commands::Install) => install::run(true),
+        Some(Commands::Uninstall) => install::run(false),
         Some(Commands::CheckConfig { file }) => check_config(&file),
         Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),
     }
