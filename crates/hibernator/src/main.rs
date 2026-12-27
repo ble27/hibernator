@@ -26,7 +26,7 @@ enum Commands {
         /// Settings file to read.
         file: PathBuf,
     },
-    /// Print one raw reading as JSON.
+    /// Print JSON. The front probe streams changes until interrupted.
     Probe {
         /// Reading to print, such as `memory`, `apps`, `front`, `windows`, `audio`, `camera`, `power` or `rules`.
         reading: String,

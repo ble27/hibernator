@@ -19,7 +19,23 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          for reading in memory apps front windows audio camera power; do
+          for reading in memory apps windows audio camera power; do
             echo "Checking $reading"
             target/debug/hibernator probe "$reading" | python3 -c 'import json,sys; json.load(sys.stdin)'
           done
+          target/debug/hibernator probe rules com.apple.finder |
+            python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["id"]=="com.apple.finder" and all(r[f"K{i}"]["state"] in ("clear","active","unknown") for i in range(7,12))'
+      - name: Check first front-app event
+        shell: bash
+        run: |
+          # This probe streams until the ephemeral runner shuts down.
+          events="$RUNNER_TEMP/front.jsonl"
+          target/debug/hibernator probe front > "$events" 2>&1 &
+          for attempt in {1..20}; do
+            if [[ -s "$events" ]]; then
+              head -1 "$events" | python3 -c 'import json,sys; assert "pid" in json.load(sys.stdin)'
+              exit $?
+            fi
+            sleep 1
+          done
+          exit 1
