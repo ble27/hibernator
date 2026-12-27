@@ -15,7 +15,7 @@ pub enum AppState {
 }
 
 /// Why a "would act" mark was cleared.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum ClearReason {
     Switch,
     Rule,

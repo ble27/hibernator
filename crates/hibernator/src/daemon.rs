@@ -62,7 +62,7 @@ fn execute(request: Option<Request>) -> Reply {
     let config = sample::load_config()?;
     let mut server = ipc::Server::bind(&dir, uid)?;
     let watch = WorkspaceWatch::start().map_err(|_| "can't watch workspace changes")?;
-    let mut monitor = monitor::Monitor::new(config, |_| {});
+    let mut monitor = monitor::Monitor::new(config, crate::logs::record);
     let mut sampler = Sampler::new();
     let start = Instant::now();
     let mut next_front = Duration::ZERO;

@@ -34,7 +34,18 @@ pub struct MemoryReading {
 }
 
 /// Memory level used to decide idle time and later actions.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum Level {
     #[default]
     Calm,

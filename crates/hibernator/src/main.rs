@@ -11,6 +11,7 @@ use hib_core::config::Config;
 
 mod daemon;
 mod install;
+mod logs;
 mod probe;
 mod sample;
 
@@ -36,6 +37,8 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Show recent dry-run decisions, even after the monitor stops.
+    Logs,
     /// Explain the decision for a listed app.
     Why { app: String },
     /// Clear dry-run marks and pause decisions until resume or for MINUTES.
@@ -75,6 +78,7 @@ fn main() -> ExitCode {
         Some(Commands::Pause { minutes }) => daemon::run(Some(daemon::Request::Pause(minutes))),
         Some(Commands::Resume) => daemon::run(Some(daemon::Request::Resume)),
         Some(Commands::Stop) => daemon::run(Some(daemon::Request::Stop)),
+        Some(Commands::Logs) => logs::run(),
         Some(Commands::Observe) => sample::observe(),
         Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),
     }

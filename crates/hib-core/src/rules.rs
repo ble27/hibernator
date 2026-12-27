@@ -17,7 +17,9 @@ use crate::limits::{
 use crate::visibility::canonical_bundle_id;
 
 /// Keep-awake rules in the MVP.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum RuleId {
     K1,
     K2,
