@@ -12,7 +12,13 @@ pub fn run(reading: &str, app: Option<&str>) -> ExitCode {
         "audio" => probe_audio(),
         "camera" => probe_camera(),
         "power" => probe_power(),
-        "rules" => probe_rules(app),
+        "rules" => match app.filter(|name| !name.is_empty()) {
+            Some(name) => probe_rules(name),
+            None => {
+                eprintln!("probe rules needs an app name");
+                ExitCode::from(2)
+            }
+        },
         other => {
             eprintln!("unknown reading: {other}");
             ExitCode::from(2)
@@ -277,11 +283,7 @@ fn probe_power() -> ExitCode {
 }
 
 #[cfg(target_os = "macos")]
-fn probe_rules(app_name: Option<&str>) -> ExitCode {
-    let Some(app_name) = app_name.filter(|name| !name.is_empty()) else {
-        eprintln!("probe rules needs an app name");
-        return ExitCode::from(2);
-    };
+fn probe_rules(app_name: &str) -> ExitCode {
     match read_rules(app_name) {
         Ok(value) => {
             println!("{value}");
@@ -305,7 +307,7 @@ fn read_rules(app_name: &str) -> Result<serde_json::Value, String> {
         group_app, is_webkit_identity, work_rules,
     };
 
-    let config = load_probe_config();
+    let config = load_probe_config()?;
     let listed = config.as_ref().and_then(|config| {
         config
             .apps
@@ -323,10 +325,9 @@ fn read_rules(app_name: &str) -> Result<serde_json::Value, String> {
     let apps = hib_macos::read_apps().map_err(|err| format!("can't read apps: {err}"))?;
     let sample = apps
         .iter()
-        .find(|app| {
-            listed.is_some_and(|listed| listed.id == app.id)
-                || app.name.eq_ignore_ascii_case(app_name)
-                || app.id == app_name
+        .find(|app| match listed {
+            Some(configured) => configured.id == app.id,
+            None => app.name.eq_ignore_ascii_case(app_name) || app.id == app_name,
         })
         .ok_or_else(|| format!("{app_name} is not running"))?;
 
@@ -413,7 +414,7 @@ fn read_rules(app_name: &str) -> Result<serde_json::Value, String> {
         files,
         sockets,
         power,
-        processes: dev_processes.clone(),
+        processes: dev_processes,
         queued_checks,
     };
     let rules = work_rules(&target, &snapshot);
@@ -442,11 +443,18 @@ fn rule_json(result: &hib_core::RuleResult) -> serde_json::Value {
 }
 
 #[cfg(target_os = "macos")]
-fn load_probe_config() -> Option<hib_core::Config> {
-    let home = std::env::var_os("HOME")?;
+fn load_probe_config() -> Result<Option<hib_core::Config>, String> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Ok(None);
+    };
     let path = std::path::PathBuf::from(home).join(".config/hibernator/config.toml");
-    let source = std::fs::read_to_string(path).ok()?;
-    hib_core::Config::parse(&source).ok()
+    match std::fs::read_to_string(path) {
+        Ok(source) => hib_core::Config::parse(&source)
+            .map(Some)
+            .map_err(|_| "invalid settings, run check-config".into()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("can't read settings: {err}")),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -464,7 +472,7 @@ fn bundle_root(program: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn probe_rules(_app: Option<&str>) -> ExitCode {
+fn probe_rules(_app: &str) -> ExitCode {
     eprintln!("needs macOS");
     ExitCode::from(1)
 }

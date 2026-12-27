@@ -117,3 +117,34 @@ fn probe_rules_needs_macos() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs macOS"), "stderr was {stderr:?}");
 }
+
+#[test]
+fn rules_requires_an_app_before_probing() {
+    for args in [vec!["probe", "rules"], vec!["probe", "rules", ""]] {
+        let output = hibernator().args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("needs an app name"));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn rules_rejects_invalid_settings_before_reading_apps() {
+    let home = std::env::temp_dir().join(format!("hibernator-config-{}", std::process::id()));
+    std::fs::create_dir(&home).unwrap();
+    let dir = home.join(".config/hibernator");
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("config.toml");
+    std::fs::write(&config, "mode = [").unwrap();
+    let output = hibernator()
+        .env("HOME", &home)
+        .args(["probe", "rules", "example"])
+        .output()
+        .unwrap();
+    std::fs::remove_file(config).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    std::fs::remove_dir(home.join(".config")).unwrap();
+    std::fs::remove_dir(home).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid settings"));
+}

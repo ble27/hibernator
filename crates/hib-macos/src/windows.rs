@@ -84,15 +84,6 @@ pub struct WindowError {
     message: String,
 }
 
-impl WindowError {
-    #[allow(dead_code)]
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
 impl fmt::Display for WindowError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)

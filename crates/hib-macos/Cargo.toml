@@ -12,10 +12,8 @@ unused_must_use = "deny"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 
-[dependencies]
-hib-core.workspace = true
-
 [target.'cfg(target_os = "macos")'.dependencies]
+hib-core.workspace = true
 block2.workspace = true
 libc.workspace = true
 libproc.workspace = true

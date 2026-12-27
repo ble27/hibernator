@@ -68,6 +68,14 @@ pub fn read_apps() -> Result<Vec<AppSample>, AppError> {
     let workspace = NSWorkspace::sharedWorkspace();
     let running = workspace.runningApplications();
 
+    let resolved_processes: Vec<ProcessRecord> = processes
+        .iter()
+        .map(|process| ProcessRecord {
+            program: resolve_path(&process.program),
+            ..process.clone()
+        })
+        .collect();
+
     let mut apps = Vec::new();
     for app in running.to_vec() {
         if app.isTerminated() {
@@ -96,14 +104,6 @@ pub fn read_apps() -> Result<Vec<AppSample>, AppError> {
             .map(|name| nsstring_to_string(&name))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| bundle_id.clone());
-
-        let resolved_processes: Vec<ProcessRecord> = processes
-            .iter()
-            .map(|process| ProcessRecord {
-                program: resolve_path(&process.program),
-                ..process.clone()
-            })
-            .collect();
 
         let group = AppGroup {
             extra_roots: extra_program_roots(&bundle_id, home.as_deref())
