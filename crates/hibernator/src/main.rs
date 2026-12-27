@@ -38,6 +38,12 @@ enum Commands {
     },
     /// Explain the decision for a listed app.
     Why { app: String },
+    /// Clear dry-run marks and pause decisions until resume or for MINUTES.
+    Pause {
+        minutes: Option<std::num::NonZeroU32>,
+    },
+    /// Resume decisions now.
+    Resume,
     /// Clear dry-run marks and stop the background monitor.
     Stop,
     /// Check a settings file and show each mistake.
@@ -66,6 +72,8 @@ fn main() -> ExitCode {
         Some(Commands::Daemon) => daemon::run(None),
         Some(Commands::Status { json }) => daemon::run(Some(daemon::Request::Status { json })),
         Some(Commands::Why { app }) => daemon::run(Some(daemon::Request::Why(app))),
+        Some(Commands::Pause { minutes }) => daemon::run(Some(daemon::Request::Pause(minutes))),
+        Some(Commands::Resume) => daemon::run(Some(daemon::Request::Resume)),
         Some(Commands::Stop) => daemon::run(Some(daemon::Request::Stop)),
         Some(Commands::Observe) => sample::observe(),
         Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),

@@ -90,10 +90,15 @@ struct AppRuntime {
 impl Engine {
     /// Start with `config`, Calm memory and every listed app not running.
     pub fn new(config: Config) -> Self {
+        Self::new_at(config, Duration::ZERO)
+    }
+
+    /// Start tracking newly loaded settings without counting past uptime as idle.
+    pub fn new_at(config: Config, now: Duration) -> Self {
         let mut idle = IdleTracker::new();
         let mut apps = HashMap::new();
         for app in &config.apps {
-            idle.watch(Duration::ZERO, &app.name);
+            idle.watch(now, &app.name);
             apps.insert(
                 app.name.clone(),
                 AppRuntime {
@@ -115,18 +120,23 @@ impl Engine {
             apps,
             paused: false,
             pause_until: None,
-            last_now: Duration::ZERO,
+            last_now: now,
             last_front: None,
             last_sleeping: false,
             last_swap_used: None,
             last_level: Level::Calm,
-            level_since: Duration::ZERO,
-            calm_since: Some(Duration::ZERO),
+            level_since: now,
+            calm_since: Some(now),
             last_mark_at: None,
             next_calm_clear_at: None,
             last_blocked: HashMap::new(),
             last_snapshot: snapshot,
         }
+    }
+
+    /// Monotonic deadline when a timed pause needs a fresh poll.
+    pub fn pause_until(&self) -> Option<Duration> {
+        self.pause_until
     }
 
     /// Apply one reading at `now`.

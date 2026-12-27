@@ -173,6 +173,9 @@ fn offline_commands_use_the_core_message() {
         &["status"][..],
         &["status", "--json"],
         &["why", "demo"],
+        &["pause"],
+        &["pause", "1"],
+        &["resume"],
         &["stop"],
     ] {
         let output = hibernator()
@@ -192,4 +195,12 @@ fn daemon_needs_macos() {
     let output = hibernator().arg("daemon").output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
+}
+
+#[test]
+fn pause_requires_positive_whole_minutes_when_given() {
+    for value in ["0", "-1", "1.5", "later", "4294967296"] {
+        let output = hibernator().args(["pause", value]).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+    }
 }

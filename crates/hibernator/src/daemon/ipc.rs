@@ -291,6 +291,10 @@ mod tests {
             query(&dir, uid, Request::Why("other".into())).unwrap_err(),
             "other is not listed.\n"
         );
+        query(&dir, uid, Request::Pause(None)).unwrap();
+        assert!(status().unwrap().contains("Paused until resume."));
+        query(&dir, uid, Request::Resume).unwrap();
+        assert!(!status().unwrap().contains("Paused"));
         query(&dir, uid, Request::Stop).unwrap();
         worker.join().unwrap();
         assert!(!dir.join(SOCKET).exists());

@@ -11,6 +11,8 @@ mod monitor;
 pub(crate) enum Request {
     Status { json: bool },
     Why(String),
+    Pause(Option<std::num::NonZeroU32>),
+    Resume,
     Stop,
 }
 
@@ -81,6 +83,9 @@ fn execute(request: Option<Request>) -> Reply {
             }
             let now = start.elapsed();
             if monitor.due(now) {
+                if monitor.reload(now, sample::load_config()) {
+                    sampler = Sampler::new();
+                }
                 monitor.sample(now, sampler.read(&monitor.config));
                 next_front = now + FRONT_POLL_INTERVAL;
             } else if now >= next_front && !monitor.sleeping {
