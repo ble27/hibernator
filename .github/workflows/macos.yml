@@ -1,0 +1,25 @@
+name: macOS verification
+on:
+  push:
+    branches: [integration, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --workspace --locked
+      - run: sh scripts/check-no-actions.sh
+      - name: Verify native probe JSON
+        shell: bash
+        run: |
+          set -eo pipefail
+          for reading in memory apps front windows audio camera power; do
+            echo "Checking $reading"
+            target/debug/hibernator probe "$reading" | python3 -c 'import json,sys; json.load(sys.stdin)'
+          done
