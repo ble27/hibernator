@@ -158,3 +158,11 @@ fn login_agent_needs_macos() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn observe_needs_macos() {
+    let output = hibernator().arg("observe").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
+}

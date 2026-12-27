@@ -11,6 +11,7 @@ use hib_core::config::Config;
 
 mod install;
 mod probe;
+mod sample;
 
 /// Watch listed apps and the memory they compete for. This version only watches.
 #[derive(Parser, Debug)]
@@ -31,6 +32,8 @@ enum Commands {
         /// Settings file to read.
         file: PathBuf,
     },
+    /// Take one dry-run reading of the listed apps on macOS.
+    Observe,
     /// Print JSON. The front probe streams changes until interrupted.
     Probe {
         /// Reading to print, such as `memory`, `apps`, `front`, `windows`, `audio`, `camera`, `power` or `rules`.
@@ -47,6 +50,7 @@ fn main() -> ExitCode {
         Some(Commands::Install) => install::run(true),
         Some(Commands::Uninstall) => install::run(false),
         Some(Commands::CheckConfig { file }) => check_config(&file),
+        Some(Commands::Observe) => sample::observe(),
         Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),
     }
 }

@@ -63,6 +63,11 @@ impl From<ProcessError> for AppError {
 
 /// List running apps, each with its processes and resident RAM.
 pub fn read_apps() -> Result<Vec<AppSample>, AppError> {
+    read_apps_and_processes().map(|(apps, _)| apps)
+}
+
+/// Return the same process snapshot used to group apps for work and WebKit checks.
+pub fn read_apps_and_processes() -> Result<(Vec<AppSample>, Vec<ProcessRecord>), AppError> {
     let processes = list_processes()?;
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let workspace = NSWorkspace::sharedWorkspace();
@@ -139,7 +144,7 @@ pub fn read_apps() -> Result<Vec<AppSample>, AppError> {
     }
 
     apps.sort_by(|left, right| left.name.cmp(&right.name).then(left.pid.cmp(&right.pid)));
-    Ok(apps)
+    Ok((apps, resolved_processes))
 }
 
 fn sample_from(process: &ProcessRecord) -> ProcessSample {

@@ -72,6 +72,8 @@ pub struct PipSample {
 /// Window list, lock state and per-app visibility.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowReading {
+    /// False when visibility is a conservative fallback and PiP is unknown.
+    pub list_available: bool,
     pub screen_locked: bool,
     pub windows: Vec<WindowSample>,
     pub apps: Vec<AppVisibility>,
@@ -155,6 +157,7 @@ pub fn read_windows() -> Result<WindowReading, WindowError> {
 
     let pip = pip_from_windows(&windows);
     Ok(WindowReading {
+        list_available: true,
         screen_locked,
         windows,
         apps,
@@ -380,6 +383,7 @@ fn missing_window_list(screen_locked: bool, owners: &OwnerIndex) -> WindowReadin
         })
         .collect();
     WindowReading {
+        list_available: false,
         screen_locked,
         windows: Vec::new(),
         apps,
