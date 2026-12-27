@@ -166,3 +166,30 @@ fn observe_needs_macos() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
 }
+
+#[test]
+fn offline_commands_use_the_core_message() {
+    for args in [
+        &["status"][..],
+        &["status", "--json"],
+        &["why", "demo"],
+        &["stop"],
+    ] {
+        let output = hibernator()
+            .args(args)
+            .env("HOME", format!("/tmp/hib-offline-{}", std::process::id()))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, hib_core::not_running_text().as_bytes());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn daemon_needs_macos() {
+    let output = hibernator().arg("daemon").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("needs macOS"));
+}

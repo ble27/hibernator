@@ -911,3 +911,23 @@ impl Rng {
         self.next() & 1 == 1
     }
 }
+
+#[test]
+fn brief_switch_clears_mark_and_sleep_does_not_age_idle_time() {
+    let mut h = Harness::new();
+    assert_eq!(
+        state_of(&h.make_tight_and_idle(), "chrome"),
+        AppState::WouldAct
+    );
+    let out = h.engine.workspace_changed(h.now, Some("chrome"), false);
+    assert!(cleared(&out.events, "chrome", ClearReason::Switch));
+    assert_eq!(state_of(&out, "chrome"), AppState::Active);
+    h.engine.workspace_changed(h.now, None, false);
+    h.engine.workspace_changed(h.now + STEP, None, true);
+    let out = h
+        .engine
+        .workspace_changed(h.now + Duration::from_secs(3600), None, false);
+    assert_eq!(state_of(&out, "chrome"), AppState::Idle);
+    assert_eq!(out.snapshot.apps[0].idle, STEP);
+    assert!(out.events.is_empty());
+}

@@ -4,7 +4,6 @@
 //! activation policy so it can receive them without becoming a regular app.
 //! A Chrome web app in front counts as Chrome.
 
-use std::cell::RefCell;
 use std::fmt;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -16,6 +15,7 @@ use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace,
     NSWorkspaceApplicationKey, NSWorkspaceDidActivateApplicationNotification,
+    NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{NSDate, NSNotification, NSObjectProtocol, NSRunLoop};
 
@@ -75,56 +75,102 @@ pub fn read_front_app() -> Option<FrontApp> {
         .and_then(front_from_running)
 }
 
+/// Workspace notifications between full readings.
+pub enum WorkspaceEvent {
+    Front(Option<FrontApp>),
+    Sleep,
+    Wake,
+}
+
+/// Main-thread subscriptions. Removing the observers on drop also releases
+/// the notification blocks and their senders.
+pub struct WorkspaceWatch {
+    tokens: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
+    events: mpsc::Receiver<WorkspaceEvent>,
+    _main: MainThreadMarker,
+}
+
+impl WorkspaceWatch {
+    pub fn start() -> Result<Self, FrontError> {
+        prepare_activation_watch()?;
+        let workspace = NSWorkspace::sharedWorkspace();
+        let center = workspace.notificationCenter();
+        let (tx, events) = mpsc::channel();
+        let mut tokens = Vec::new();
+        // SAFETY: these are public notification names exported by AppKit.
+        let names = unsafe {
+            [
+                (
+                    NSWorkspaceDidActivateApplicationNotification,
+                    activation as fn(&NSNotification) -> WorkspaceEvent,
+                ),
+                (NSWorkspaceWillSleepNotification, |_| WorkspaceEvent::Sleep),
+                (NSWorkspaceDidWakeNotification, |_| WorkspaceEvent::Wake),
+            ]
+        };
+        for (name, read) in names {
+            let tx = tx.clone();
+            let block =
+                block2::RcBlock::new(move |notification: core::ptr::NonNull<NSNotification>| {
+                    // SAFETY: NotificationCenter passes a live notification during this call.
+                    let notification = unsafe { notification.as_ref() };
+                    let _ = tx.send(read(notification));
+                });
+            // SAFETY: the block matches the API and captures only an owned
+            // sender, usable from any notification posting thread.
+            tokens.push(unsafe {
+                center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+            });
+        }
+        Ok(Self {
+            tokens,
+            events,
+            _main: MainThreadMarker::new().expect("prepared on main thread"),
+        })
+    }
+
+    pub fn pending(&self) -> impl Iterator<Item = WorkspaceEvent> + '_ {
+        self.events.try_iter()
+    }
+}
+
+fn activation(notification: &NSNotification) -> WorkspaceEvent {
+    let app = notification.userInfo().and_then(|info| {
+        // SAFETY: AppKit documents this as the key for NSRunningApplication.
+        let key = unsafe { NSWorkspaceApplicationKey };
+        info.objectForKey(key)
+            .and_then(|obj| obj.downcast::<NSRunningApplication>().ok())
+    });
+    WorkspaceEvent::Front(app.as_deref().and_then(front_from_running))
+}
+
+impl Drop for WorkspaceWatch {
+    fn drop(&mut self) {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        for token in &self.tokens {
+            // SAFETY: each token came from this center and is still registered.
+            unsafe { center.removeObserver(token.as_ref()) };
+        }
+    }
+}
+
 /// Watch activation events and poll as a backup. Calls `on_switch` for each change.
-/// Returns only if the run loop stops.
 pub fn watch_front_switches(
     mut on_switch: impl FnMut(Option<&FrontApp>),
 ) -> Result<(), FrontError> {
-    prepare_activation_watch()?;
+    let watch = WorkspaceWatch::start()?;
     let mut last = None::<FrontKey>;
     emit_if_changed(&mut last, read_front_app().as_ref(), &mut on_switch);
-
-    let (tx, rx) = mpsc::channel::<Option<FrontApp>>();
-    TX.with(|slot| {
-        *slot.borrow_mut() = Some(tx);
-    });
-
-    let workspace = NSWorkspace::sharedWorkspace();
-    let center = workspace.notificationCenter();
-    let block = block2::RcBlock::new(move |notification: core::ptr::NonNull<NSNotification>| {
-        // SAFETY: NotificationCenter passes a live NSNotification for this call.
-        let notification = unsafe { notification.as_ref() };
-        let app = notification.userInfo().and_then(|info| {
-            // SAFETY: AppKit documents NSWorkspaceApplicationKey as this
-            // notification's NSRunningApplication value.
-            let key = unsafe { NSWorkspaceApplicationKey };
-            info.objectForKey(key)
-                .and_then(|obj| obj.downcast::<NSRunningApplication>().ok())
-        });
-        let front = app.as_deref().and_then(front_from_running);
-        TX.with(|slot| {
-            if let Some(tx) = slot.borrow().as_ref() {
-                let _ = tx.send(front);
-            }
-        });
-    });
-    // SAFETY: the name is an AppKit constant, the block matches the API, and a
-    // nil queue delivers on the posting thread, which is the main run loop.
-    let _token: Retained<ProtocolObject<dyn NSObjectProtocol>> = unsafe {
-        center.addObserverForName_object_queue_usingBlock(
-            Some(NSWorkspaceDidActivateApplicationNotification),
-            Some(&workspace),
-            None,
-            &block,
-        )
-    };
-
     loop {
-        pump_run_loop(FRONT_POLL_INTERVAL);
-        while let Ok(front) = rx.try_recv() {
-            emit_if_changed(&mut last, front.as_ref(), &mut on_switch);
-        }
-        emit_if_changed(&mut last, read_front_app().as_ref(), &mut on_switch);
+        objc2::rc::autoreleasepool(|_| {
+            pump_run_loop(FRONT_POLL_INTERVAL);
+            for event in watch.pending() {
+                if let WorkspaceEvent::Front(front) = event {
+                    emit_if_changed(&mut last, front.as_ref(), &mut on_switch);
+                }
+            }
+            emit_if_changed(&mut last, read_front_app().as_ref(), &mut on_switch);
+        });
     }
 }
 
@@ -132,10 +178,6 @@ pub fn watch_front_switches(
 pub fn pump_run_loop(duration: Duration) {
     let until = NSDate::dateWithTimeIntervalSinceNow(duration.as_secs_f64());
     NSRunLoop::mainRunLoop().runUntilDate(&until);
-}
-
-thread_local! {
-    static TX: RefCell<Option<mpsc::Sender<Option<FrontApp>>>> = const { RefCell::new(None) };
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

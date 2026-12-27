@@ -134,8 +134,7 @@ impl Engine {
         self.expire_pause(now);
         self.last_now = now;
         if self.paused {
-            self.note_switch(now, reading.front.as_deref(), reading.sleeping);
-            return self.output(Vec::new());
+            return self.workspace_changed(now, reading.front.as_deref(), reading.sleeping);
         }
 
         let mut events = Vec::new();
@@ -222,10 +221,22 @@ impl Engine {
         self.next_calm_clear_at = None;
     }
 
-    fn note_switch(&mut self, now: Duration, front: Option<&str>, sleeping: bool) {
+    /// Apply a switch or sleep notification without reusing stale memory or rule
+    /// readings. A brief activation between polls must also clear a mark.
+    pub fn workspace_changed(
+        &mut self,
+        now: Duration,
+        front: Option<&str>,
+        sleeping: bool,
+    ) -> EngineOutput {
+        self.last_now = now;
+        let mut events = Vec::new();
         self.idle.observe(now, front, sleeping);
-        self.last_front = front.map(str::to_string);
         self.last_sleeping = sleeping;
+        if sleeping {
+            return self.output(events);
+        }
+        self.last_front = front.map(str::to_string);
         for app in &self.config.apps {
             let Some(runtime) = self.apps.get_mut(&app.name) else {
                 continue;
@@ -234,11 +245,19 @@ impl Engine {
                 continue;
             }
             if front == Some(app.name.as_str()) {
+                if runtime.state == AppState::WouldAct {
+                    runtime.marked_at = None;
+                    events.push(Event::Cleared {
+                        app: app.name.clone(),
+                        reason: ClearReason::Switch,
+                    });
+                }
                 runtime.state = AppState::Active;
             } else if runtime.state == AppState::Active {
                 runtime.state = AppState::Idle;
             }
         }
+        self.output(events)
     }
 
     fn update_calm_timer(&mut self, now: Duration, level: Level) {

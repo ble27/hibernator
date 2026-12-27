@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use hib_core::config::Config;
 
+mod daemon;
 mod install;
 mod probe;
 mod sample;
@@ -27,6 +28,18 @@ enum Commands {
     Install,
     /// Remove the login agent and keep settings (macOS).
     Uninstall,
+    /// Watch listed apps in the foreground (macOS).
+    Daemon,
+    /// Show the latest dry-run decisions.
+    Status {
+        /// Print a versioned JSON report.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Explain the decision for a listed app.
+    Why { app: String },
+    /// Clear dry-run marks and stop the background monitor.
+    Stop,
     /// Check a settings file and show each mistake.
     CheckConfig {
         /// Settings file to read.
@@ -50,6 +63,10 @@ fn main() -> ExitCode {
         Some(Commands::Install) => install::run(true),
         Some(Commands::Uninstall) => install::run(false),
         Some(Commands::CheckConfig { file }) => check_config(&file),
+        Some(Commands::Daemon) => daemon::run(None),
+        Some(Commands::Status { json }) => daemon::run(Some(daemon::Request::Status { json })),
+        Some(Commands::Why { app }) => daemon::run(Some(daemon::Request::Why(app))),
+        Some(Commands::Stop) => daemon::run(Some(daemon::Request::Stop)),
         Some(Commands::Observe) => sample::observe(),
         Some(Commands::Probe { reading, app }) => probe::run(&reading, app.as_deref()),
     }

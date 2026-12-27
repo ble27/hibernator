@@ -34,3 +34,14 @@ pub use windows::{
     AppVisibility, PipSample, WindowError, WindowReading, WindowSample, read_windows,
     screen_is_locked,
 };
+
+/// Drain temporary AppKit objects after each daemon iteration.
+pub fn with_autorelease_pool<T>(f: impl FnOnce() -> T) -> T {
+    objc2::rc::autoreleasepool(|_| f())
+}
+
+/// Owner expected for a private per-user socket directory.
+pub fn effective_uid() -> u32 {
+    // SAFETY: geteuid takes no arguments and has no preconditions.
+    unsafe { libc::geteuid() }
+}
